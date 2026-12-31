@@ -1,0 +1,108 @@
+
+name: Reusable CI
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        description: "Project language (python, nodejs, java)"
+        required: true
+        type: string
+
+      run_quality:
+        description: "Run code quality checks"
+        required: false
+        type: boolean
+        default: true
+
+      run_tests:
+        description: "Run tests"
+        required: false
+        type: boolean
+        default: true
+
+      run_security:
+        description: "Run security scans"
+        required: false
+        type: boolean
+        default: true
+
+      run_build:
+        description: "Build application"
+        required: false
+        type: boolean
+        default: true
+
+      run_container:
+        description: "Build and scan Docker image"
+        required: false
+        type: boolean
+        default: false
+
+      run_supply_chain:
+        description: "Generate SBOM and provenance"
+        required: false
+        type: boolean
+        default: false
+
+      run_publish:
+        description: "Publish artifacts or images"
+        required: false
+        type: boolean
+        default: false
+
+    secrets:
+      REGISTRY_USERNAME:
+        required: false
+      REGISTRY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    if: ${{ inputs.run_quality }}
+    uses: ./.github/workflows/quality.yml
+    with:
+      language: ${{ inputs.language }}
+
+  test:
+    if: ${{ inputs.run_tests }}
+    needs: quality
+    uses: ./.github/workflows/test.yml
+    with:
+      language: ${{ inputs.language }}
+
+  security:
+    if: ${{ inputs.run_security }}
+    uses: ./.github/workflows/security.yml
+
+  build:
+    if: ${{ inputs.run_build }}
+    needs:
+      - quality
+      - test
+      - security
+    uses: ./.github/workflows/build.yml
+    with:
+      language: ${{ inputs.language }}
+
+  container:
+    if: ${{ inputs.run_container }}
+    needs: build
+    uses: ./.github/workflows/container.yml
+
+  supply_chain:
+    if: ${{ inputs.run_supply_chain }}
+    needs: container
+    uses: ./.github/workflows/supply-chain.yml
+
+  publish:
+    if: ${{ inputs.run_publish }}
+    needs:
+      - build
+      - container
+      - supply_chain
+    uses: ./.github/workflows/publish.yml
+    secrets: inherit
