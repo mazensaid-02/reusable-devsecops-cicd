@@ -1,0 +1,107 @@
+
+name: Reusable Build
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        description: "Project language or ecosystem"
+        required: true
+        type: string
+
+      working_directory:
+        description: "Directory containing the project"
+        required: false
+        type: string
+        default: "."
+
+      build_command:
+        description: "Custom build command"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Application
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: ${{ inputs.language == 'python' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Set up Node.js
+        if: ${{ inputs.language == 'nodejs' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Java
+        if: ${{ inputs.language == 'java' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Go
+        if: ${{ inputs.language == 'go' }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+
+      - name: Run custom build command
+        if: ${{ inputs.build_command != '' }}
+        env:
+          BUILD_COMMAND: ${{ inputs.build_command }}
+        run: bash -euo pipefail -c "$BUILD_COMMAND"
+
+      - name: Build Python application
+        if: ${{ inputs.language == 'python' && inputs.build_command == '' }}
+        run: python -m compileall -q .
+
+      - name: Build Node.js application
+        if: ${{ inputs.language == 'nodejs' && inputs.build_command == '' }}
+        run: |
+          npm ci
+          npm run build --if-present
+
+      - name: Build Java application
+        if: ${{ inputs.language == 'java' && inputs.build_command == '' }}
+        run: |
+          if [ -f "./mvnw" ]; then
+            chmod +x ./mvnw
+            ./mvnw -B -DskipTests package
+          elif [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew build -x test
+          else
+            echo "::error::No Maven or Gradle wrapper found."
+            exit 1
+          fi
+
+      - name: Build Go application
+        if: ${{ inputs.language == 'go' && inputs.build_command == '' }}
+        run: go build ./...
+
+      - name: Reject unsupported language
+        if: >-
+          ${{
+            !contains(fromJSON('["python", "nodejs", "java", "go"]'), inputs.language)
+            && inputs.build_command == ''
+          }}
+        run: |
+          echo "::error::Unsupported language '${{ inputs.language }}'. Provide a custom build_command."
+          exit 1
