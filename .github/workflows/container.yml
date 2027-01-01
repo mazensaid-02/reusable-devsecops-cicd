@@ -22,12 +22,18 @@ on:
         type: string
         default: "local/app:ci"
 
+      artifact_name:
+        description: "Name of the artifact used to transfer the image"
+        required: false
+        type: string
+        default: "container-image"
+
 permissions:
   contents: read
 
 jobs:
   container:
-    name: Build and Scan Container Image
+    name: Build, Scan and Export Container Image
     runs-on: ubuntu-latest
 
     steps:
@@ -56,3 +62,17 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           format: table
+
+      - name: Save Docker image
+        env:
+          IMAGE_NAME: ${{ inputs.image_name }}
+        run: docker save "$IMAGE_NAME" --output image.tar
+
+      - name: Upload container image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: image.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
