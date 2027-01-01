@@ -504,9 +504,3 @@ Passing actionlint is a static validation result. It does not prove that every w
 - GitOps integration with Argo CD.
 
 These are planned capabilities, not current features.
-
----
-
-## License
-
-See the [LICENSE](LICENSE) file for licensing terms.
