@@ -1,0 +1,81 @@
+
+name: Reusable Container Image Publishing
+
+on:
+  workflow_call:
+    inputs:
+      registry:
+        description: "Container registry hostname, for example docker.io or nexus.example.com"
+        required: true
+        type: string
+
+      image_name:
+        description: "Image repository name, for example mazensaid/secure-llm-gateway"
+        required: true
+        type: string
+
+      image_tag:
+        description: "Image tag to publish"
+        required: false
+        type: string
+        default: latest
+
+      artifact_name:
+        description: "Name of the image artifact uploaded by the container workflow"
+        required: false
+        type: string
+        default: container-image
+
+      source_image:
+        description: "Local image reference restored from the artifact"
+        required: false
+        type: string
+        default: local/app:ci
+
+    secrets:
+      registry_username:
+        description: "Username for the container registry"
+        required: true
+
+      registry_password:
+        description: "Password or access token for the container registry"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish Container Image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download container image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: ./image-artifact
+
+      - name: Load Docker image
+        run: docker load --input ./image-artifact/image.tar
+
+      - name: Prepare image tag
+        env:
+          SOURCE_IMAGE: ${{ inputs.source_image }}
+          REGISTRY: ${{ inputs.registry }}
+          IMAGE_NAME: ${{ inputs.image_name }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          TARGET_IMAGE="${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+          docker tag "$SOURCE_IMAGE" "$TARGET_IMAGE"
+          echo "TARGET_IMAGE=$TARGET_IMAGE" >> "$GITHUB_ENV"
+
+      - name: Log in to container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ secrets.registry_username }}
+          password: ${{ secrets.registry_password }}
+
+      - name: Push container image
+        run: docker push "$TARGET_IMAGE"
