@@ -9,6 +9,12 @@ on:
         required: true
         type: string
 
+      python_version:
+        description: "Python version"
+        required: false
+        type: string
+        default: "3.13"
+
       working_directory:
         description: "Project directory"
         required: false
@@ -133,6 +139,7 @@ jobs:
       contents: read
     with:
       language: ${{ inputs.language }}
+      python_version: ${{ inputs.python_version }}
       working_directory: ${{ inputs.working_directory }}
       quality_command: ${{ inputs.quality_command }}
 
@@ -143,6 +150,7 @@ jobs:
       contents: read
     with:
       language: ${{ inputs.language }}
+      python_version: ${{ inputs.python_version }}
       working_directory: ${{ inputs.working_directory }}
       test_command: ${{ inputs.test_command }}
 
@@ -172,6 +180,7 @@ jobs:
       contents: read
     with:
       language: ${{ inputs.language }}
+      python_version: ${{ inputs.python_version }}
       working_directory: ${{ inputs.working_directory }}
       build_command: ${{ inputs.build_command }}
 

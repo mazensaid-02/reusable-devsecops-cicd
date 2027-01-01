@@ -9,8 +9,14 @@ on:
         required: true
         type: string
 
+      python_version:
+        description: "Python version"
+        required: false
+        type: string
+        default: "3.13"
+
       working_directory:
-        description: "Directory containing the project"
+        description: "Project directory"
         required: false
         type: string
         default: "."
@@ -41,7 +47,7 @@ jobs:
         if: ${{ inputs.language == 'python' }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          python-version: ${{ inputs.python_version }}
 
       - name: Set up Node.js
         if: ${{ inputs.language == 'nodejs' }}
