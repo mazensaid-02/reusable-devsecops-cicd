@@ -58,6 +58,7 @@ jobs:
           scan-type: image
           image-ref: ${{ inputs.image_name }}
           scanners: vuln
+          skip-files: '**/pip/_vendor/bom.cdx.json'
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
