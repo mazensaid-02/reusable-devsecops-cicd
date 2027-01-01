@@ -1,0 +1,99 @@
+
+name: Reusable Tests
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        description: "Project language or ecosystem"
+        required: true
+        type: string
+
+      working_directory:
+        description: "Directory containing the project"
+        required: false
+        type: string
+        default: "."
+
+      test_command:
+        description: "Custom test command"
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  test:
+    name: Automated Tests
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: ${{ inputs.language == 'python' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Set up Node.js
+        if: ${{ inputs.language == 'nodejs' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Java
+        if: ${{ inputs.language == 'java' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Go
+        if: ${{ inputs.language == 'go' }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+
+      - name: Run custom test command
+        if: ${{ inputs.test_command != '' }}
+        env:
+          TEST_COMMAND: ${{ inputs.test_command }}
+        run: bash -euo pipefail -c "$TEST_COMMAND"
+
+      - name: Run Python tests
+        if: ${{ inputs.language == 'python' && inputs.test_command == '' }}
+        run: |
+          python -m pip install pytest
+          if [ -f requirements.txt ]; then
+            python -m pip install -r requirements.txt
+          fi
+          python -m pytest
+
+      - name: Run Node.js tests
+        if: ${{ inputs.language == 'nodejs' && inputs.test_command == '' }}
+        run: |
+          npm ci
+          npm test
+
+      - name: Run Java tests
+        if: ${{ inputs.language == 'java' && inputs.test_command == '' }}
+        run: |
+          if [ -f "./mvnw" ]; then
+            chmod +x ./mvnw
+            ./mvnw -B test
+          elif [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew test
+          else
+            echo "::error::No Maven or Gradle wrapper found."
+            exit 1
+          fi
+
+      - name: Run Go tests
+        if: ${{ inputs.language == 'go' && inputs.test_command == '' }}
+        run: go test ./...
