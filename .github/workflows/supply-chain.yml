@@ -1,0 +1,38 @@
+
+name: Reusable Supply Chain Security
+
+on:
+  workflow_call:
+    inputs:
+      working_directory:
+        description: "Directory to analyze for dependencies and source files"
+        required: false
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  sbom:
+    name: Generate SBOM and Attestation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate Software Bill of Materials
+        uses: anchore/sbom-action@v0
+        with:
+          path: ${{ inputs.working_directory }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: true
+
+      - name: Attest SBOM provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: sbom.spdx.json
