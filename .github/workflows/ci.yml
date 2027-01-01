@@ -5,104 +5,228 @@ on:
   workflow_call:
     inputs:
       language:
-        description: "Project language (python, nodejs, java)"
+        description: "Project language or ecosystem"
         required: true
         type: string
 
+      working_directory:
+        description: "Project directory"
+        required: false
+        type: string
+        default: "."
+
+      quality_command:
+        description: "Custom code quality command"
+        required: false
+        type: string
+        default: ""
+
+      test_command:
+        description: "Custom test command"
+        required: false
+        type: string
+        default: ""
+
+      build_command:
+        description: "Custom application build command"
+        required: false
+        type: string
+        default: ""
+
       run_quality:
         description: "Run code quality checks"
-        required: false
         type: boolean
         default: true
 
       run_tests:
-        description: "Run tests"
-        required: false
+        description: "Run automated tests"
         type: boolean
         default: true
 
       run_security:
         description: "Run security scans"
-        required: false
         type: boolean
         default: true
 
       run_build:
-        description: "Build application"
-        required: false
+        description: "Build the application or artifact"
         type: boolean
         default: true
 
       run_container:
-        description: "Build and scan Docker image"
-        required: false
+        description: "Build and scan a container image"
         type: boolean
         default: false
 
       run_supply_chain:
         description: "Generate SBOM and provenance"
-        required: false
         type: boolean
         default: false
 
       run_publish:
-        description: "Publish artifacts or images"
-        required: false
+        description: "Publish the container image"
         type: boolean
         default: false
 
-    secrets:
-      REGISTRY_USERNAME:
+      container_context:
+        description: "Docker build context directory"
         required: false
-      REGISTRY_PASSWORD:
+        type: string
+        default: "."
+
+      dockerfile:
+        description: "Path to the Dockerfile"
+        required: false
+        type: string
+        default: "Dockerfile"
+
+      image_name:
+        description: "Local Docker image name and tag"
+        required: false
+        type: string
+        default: "local/app:ci"
+
+      artifact_name:
+        description: "Container image artifact name"
+        required: false
+        type: string
+        default: "container-image"
+
+      registry:
+        description: "Container registry hostname"
+        required: false
+        type: string
+        default: ""
+
+      registry_image_name:
+        description: "Image repository name in the target registry"
+        required: false
+        type: string
+        default: ""
+
+      image_tag:
+        description: "Published image tag"
+        required: false
+        type: string
+        default: "latest"
+
+    secrets:
+      registry_username:
+        description: "Container registry username"
+        required: false
+
+      registry_password:
+        description: "Container registry password or token"
         required: false
 
 permissions:
   contents: read
+  security-events: write
+  id-token: write
+  attestations: write
 
 jobs:
   quality:
     if: ${{ inputs.run_quality }}
     uses: ./.github/workflows/quality.yml
+    permissions:
+      contents: read
     with:
       language: ${{ inputs.language }}
+      working_directory: ${{ inputs.working_directory }}
+      quality_command: ${{ inputs.quality_command }}
 
   test:
     if: ${{ inputs.run_tests }}
-    needs: quality
     uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
     with:
       language: ${{ inputs.language }}
+      working_directory: ${{ inputs.working_directory }}
+      test_command: ${{ inputs.test_command }}
 
   security:
     if: ${{ inputs.run_security }}
     uses: ./.github/workflows/security.yml
-
-  build:
-    if: ${{ inputs.run_build }}
-    needs:
-      - quality
-      - test
-      - security
-    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
     with:
       language: ${{ inputs.language }}
+      working_directory: ${{ inputs.working_directory }}
+
+  build:
+    needs: [quality, test, security]
+    if: >-
+      ${{
+        !cancelled() &&
+        inputs.run_build &&
+        (!inputs.run_quality || needs.quality.result == 'success') &&
+        (!inputs.run_tests || needs.test.result == 'success') &&
+        (!inputs.run_security || needs.security.result == 'success')
+      }}
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+    with:
+      language: ${{ inputs.language }}
+      working_directory: ${{ inputs.working_directory }}
+      build_command: ${{ inputs.build_command }}
 
   container:
-    if: ${{ inputs.run_container }}
     needs: build
+    if: >-
+      ${{
+        !cancelled() &&
+        inputs.run_container &&
+        needs.build.result == 'success'
+      }}
     uses: ./.github/workflows/container.yml
+    permissions:
+      contents: read
+    with:
+      context: ${{ inputs.container_context }}
+      dockerfile: ${{ inputs.dockerfile }}
+      image_name: ${{ inputs.image_name }}
+      artifact_name: ${{ inputs.artifact_name }}
 
   supply_chain:
-    if: ${{ inputs.run_supply_chain }}
-    needs: container
+    needs: build
+    if: >-
+      ${{
+        !cancelled() &&
+        inputs.run_supply_chain &&
+        needs.build.result == 'success'
+      }}
     uses: ./.github/workflows/supply-chain.yml
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    with:
+      working_directory: ${{ inputs.working_directory }}
 
   publish:
-    if: ${{ inputs.run_publish }}
-    needs:
-      - build
-      - container
-      - supply_chain
+    needs: [container, supply_chain]
+    if: >-
+      ${{
+        !cancelled() &&
+        inputs.run_publish &&
+        inputs.run_container &&
+        needs.container.result == 'success' &&
+        (!inputs.run_supply_chain || needs.supply_chain.result == 'success')
+      }}
     uses: ./.github/workflows/publish.yml
-    secrets: inherit
+    permissions:
+      contents: read
+    with:
+      registry: ${{ inputs.registry }}
+      image_name: ${{ inputs.registry_image_name }}
+      image_tag: ${{ inputs.image_tag }}
+      artifact_name: ${{ inputs.artifact_name }}
+      source_image: ${{ inputs.image_name }}
+    secrets:
+      registry_username: ${{ secrets.registry_username }}
+      registry_password: ${{ secrets.registry_password }}
